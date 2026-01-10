@@ -94,9 +94,9 @@ class driver;
   
   transaction tr;
   
-  mailbox #(transaction) mbx;
+	mailbox #(transaction) mbx;  //this mailbox is used to send the data from the driver to the scoreboard
   
-  mailbox #(bit [7:0]) mbxds;
+	mailbox #(bit [7:0]) mbxds;  //used to send the golden data from write and read operations from the driver to the scoreboard
   
   
   event drvnext;
@@ -124,7 +124,7 @@ class driver;
     vif.newd <= 0;
     vif.rx <= 1'b1;
  
-    repeat(5) @(posedge vif.uclktx);
+	  repeat(5) @(posedge vif.uclktx);  //reset goes to zero after 5 positive edges of the uart clock
     vif.rst <= 1'b0;
     @(posedge vif.uclktx);
     $display("[DRV] : RESET DONE");
@@ -136,7 +136,7 @@ class driver;
   task run();
   
     forever begin
-      mbx.get(tr);
+		mbx.get(tr);      //getting the data from the generator 
       
       if(tr.oper == 1'b0)  ////data transmission
           begin
@@ -146,13 +146,13 @@ class driver;
             vif.newd <= 1'b1;  ///start data sending op
             vif.rx <= 1'b1;
             vif.dintx = tr.dintx;
-            @(posedge vif.uclktx);
+			  @(posedge vif.uclktx);   //here we keep our data for a single clock tick so that itr can be sensed by the module 
             vif.newd <= 1'b0;
               ////wait for completion 
             //repeat(9) @(posedge vif.uclktx);
             mbxds.put(tr.dintx);
             $display("[DRV]: Data Sent : %0d", tr.dintx);
-             wait(vif.donetx == 1'b1);  
+			  wait(vif.donetx == 1'b1);  //now donetx glag goes high after the write operation
              ->drvnext;  
           end
       
@@ -169,11 +169,11 @@ class driver;
                  begin   
                       @(posedge vif.uclkrx);                
                       vif.rx <= $urandom;
-                      datarx[i] = vif.rx;                                      
+					 datarx[i] = vif.rx;         //here with every iteration we are generating an lsb value on the rx bit which will be sent to the receiver serial                              
                  end 
                  
                  
-                mbxds.put(datarx);
+				   mbxds.put(datarx);         //mailbox to send the data to the scoreboard
                 
                 $display("[DRV]: Data RCVD : %0d", datarx); 
                 wait(vif.donerx == 1'b1);
@@ -276,8 +276,8 @@ class monitor;
     
     forever begin
      
-       @(posedge vif.uclktx);
-      if ( (vif.newd== 1'b1) && (vif.rx == 1'b1) ) 
+		@(posedge vif.uclktx);//we're basically waiting for the slower(uart) clock here
+		if ( (vif.newd== 1'b1) && (vif.rx == 1'b1) ) //this indicates receiver is idle and the transmitter is sending data
                 begin
                   
                   @(posedge vif.uclktx); ////start collecting tx data from next clock tick
@@ -298,7 +298,7 @@ class monitor;
                  
                end
       
-      else if ((vif.rx == 1'b0) && (vif.newd == 1'b0) ) 
+		else if ((vif.rx == 1'b0) && (vif.newd == 1'b0) ) //we are not transmitting any data but we are receiving data from another device
         begin
           wait(vif.donerx == 1);
            rrx = vif.doutrx;     
@@ -482,12 +482,12 @@ class environment;
   endfunction
   
   task pre_test();
-    drv.reset();
+	  drv.reset();  //we apply reset to a DUT
   endtask
   
-  task test();
+	task test();  //we perform the main task of all the components
   fork
-    gen.run();
+	gen.run(); 
     drv.run();
     mon.run();
     sco.run();
@@ -495,7 +495,7 @@ class environment;
   endtask
   
   task post_test();
-    wait(gen.done.triggered);  
+	  wait(gen.done.triggered);  //wait to send the requested number of stimuli to the DUt
     $finish();
   endtask
   
@@ -532,7 +532,7 @@ module tb;
     
     initial begin
       env = new(vif);
-      env.gen.count = 5;
+      env.gen.count = 5;  //specifying the requested number of stimuli
       env.run();
     end
       
